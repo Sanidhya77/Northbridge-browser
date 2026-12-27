@@ -1,6 +1,6 @@
 # Northbridge Browser
 
-Northbridge is a local Windows Model Context Protocol (MCP) server for web research (`Node.js >= 24.0.0`). It helps AI agents discover public pages, extract readable text and Word attachments, and assist inside a visible, user-controlled Chrome research profile using accessibility snapshots rather than screenshots by default.
+Northbridge is a local Windows Model Context Protocol (MCP) server for web research (`Node.js >= 24.0.0`). It helps AI agents discover public pages, extract readable text and Word attachments, and assist inside a visible, user-controlled Chrome research profile using accessibility snapshots rather than screenshots by default the updates will come soon.
 
 ## What is in 1.1.0
 
