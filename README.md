@@ -4,12 +4,12 @@ Northbridge gives AI assistants two local Model Context Protocol (MCP) servers f
 
 ## Choose a server
 
-- **Public research** — read known HTTPS URLs and extract DOCX attachments with `northbridge-summarize-mcp`. Web search through Brave requires a Brave Search API key.
+- **Public research** — read known HTTPS URLs, compare sources and extract PDF or DOCX text with `northbridge-summarize-mcp`. Web search through Brave requires a Brave Search API key.
 - **Opt-in Chrome control** — use `northbridge-control-mcp` or the `northbridge-control` launcher to work in a dedicated research profile with tab approval, pause and revoke controls.
 
 ## Quickest Setup
 
-The PDF and citation features below are in the 1.2 preview. Use this branch or its packed tarball to try them. The 1.1.x releases support HTML, text and DOCX.
+Source comparison is in the 1.2.0-rc.1 preview. Use this branch or its packed tarball to try it. The 1.1.x releases support HTML, text and DOCX.
 
 ### Install from npm
 
@@ -38,7 +38,7 @@ Try “Use `northbridge_read_public_page` to read https://example.com/ and retur
 ### Run from GitHub
 
 ```powershell
-git clone --branch feat/pdf-citations https://github.com/Sanidhya77/Northbridge-browser.git
+git clone --branch feat/multi-source-research https://github.com/Sanidhya77/Northbridge-browser.git
 Set-Location Northbridge-browser
 npm.cmd ci
 .\node_modules\.bin\agent-browser.cmd install
@@ -47,6 +47,23 @@ npm.cmd ci
 Use the [GitHub clone configuration](docs/client-setup.md#vs-code-with-github-copilot) for this installation.
 
 ---
+
+## Compare up to five sources
+
+Ask your assistant to use `northbridge_compare_sources` to compare the dataset descriptions on a paper’s abstract page and its first PDF page. This works without a search key or Chrome.
+
+```json
+{
+  "sources": [
+    { "label": "Abstract", "url": "https://arxiv.org/abs/2206.01062" },
+    { "label": "Paper", "url": "https://arxiv.org/pdf/2206.01062", "extract_pdf": true, "page": 1 }
+  ],
+  "fields": ["dataset", { "name": "Annotation", "terms": ["annotated pages", "annotations"] }],
+  "maxChars": 3000
+}
+```
+
+For an admissions comparison, give the tool official programme URLs and use fields such as `["deadline", {"name":"Funding","terms":["scholarships","financial aid","funding"]}]`. Ask the assistant to cite each row, flag missing evidence, and check whether dates apply to the same intake. [How matching and limits work](docs/workflows-and-troubleshooting.md#compare-sources).
 
 ## Read and cite one PDF page
 

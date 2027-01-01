@@ -37,7 +37,9 @@ async function checkServer(script, expected, options) {
     assert.equal(init.serverInfo.version, manifest.version);
     send({ method: 'notifications/initialized' });
     const result = await request(2, 'tools/list');
-    assert.ok(result.tools?.some(t => t.name === expected), script + ' missing ' + expected);
+    for (const name of [expected].flat()) {
+      assert.ok(result.tools?.some(t => t.name === name), script + ' missing ' + name);
+    }
   } finally {
     proc.stdin.end();
     const [code] = await closed;
@@ -77,7 +79,7 @@ test('installed npm tarball works without global agent-browser', { skip: process
     await client.close();
   }
   await checkServer(path.join(root, 'bin/northbridge-research.js'), 'agent_browser_open', options);
-  await checkServer(entry('northbridge-summarize-mcp'), 'northbridge_read_public_page', options);
+  await checkServer(entry('northbridge-summarize-mcp'), ['northbridge_read_public_page', 'northbridge_compare_sources'], options);
   await checkServer(entry('northbridge-control-mcp'), 'northbridge_control_start', options);
   assert.match(execFileSync(process.execPath, [entry('northbridge-control'), '--help'], options).toString(), /Usage:/);
 });

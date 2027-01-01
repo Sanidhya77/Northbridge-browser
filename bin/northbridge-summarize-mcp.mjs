@@ -19,6 +19,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { searchWeb, searchWebWithContext } from '../web-search.mjs';
 import { readPublicPage } from '../public-page.mjs';
+import { compareSources, compareTool } from '../compare-sources.mjs';
 import {
   summarizeApprovedTab,
   summarizePublicUrl,
@@ -220,7 +221,8 @@ const TOOLS = [
         }
       }
     }
-  }
+  },
+  compareTool
 ];
 
 function writeJsonRpc(obj) {
@@ -230,6 +232,19 @@ function writeJsonRpc(obj) {
 async function handleToolCall(id, params) {
   const toolName = params?.name;
   const args = params?.arguments || {};
+
+  if (toolName === compareTool.name) {
+    const report = await compareSources(args);
+    writeJsonRpc({
+      jsonrpc: '2.0', id,
+      result: {
+        isError: report.status === 'invalid_input',
+        structuredContent: report,
+        content: [{ type: 'text', text: '[UNTRUSTED EXTERNAL DATA] ' + JSON.stringify(report) }]
+      }
+    });
+    return;
+  }
 
   if (toolName === 'northbridge_read_public_page') {
     const page = await readPublicPage({

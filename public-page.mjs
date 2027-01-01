@@ -718,6 +718,8 @@ export async function readPublicPage({
   resolve4,
   lookup: customLookup,
   request = get,
+  // Internal callers can scan a wider window without exposing it in MCP output.
+  maxExcerptChars = 5000,
   signal: callerSignal,
   createMcpClient: createMcpClientImpl = createMcpClient,
   browserRunner,
@@ -761,8 +763,8 @@ export async function readPublicPage({
   }
 
   if (!target || (section !== undefined && (typeof section !== 'string' || section.length > 120)) ||
-    !Number.isInteger(maxChars) || maxChars < 200 || maxChars > 5000) {
-    return result('invalid_input', { reason: 'Provide an HTTPS URL and an excerpt limit of 200–5000 characters.' });
+    !Number.isInteger(maxChars) || maxChars < 200 || maxChars > maxExcerptChars) {
+    return result('invalid_input', { reason: `Provide an HTTPS URL and an excerpt limit of 200–${maxExcerptChars} characters.` });
   }
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {

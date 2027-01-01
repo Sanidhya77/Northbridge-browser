@@ -73,12 +73,23 @@ test('MCP exposes discovery and keeps public source approval separate', { timeou
   }
   const listing = await request('tools/list');
   assert.deepEqual(listing.tools.map(tool => tool.name), [
-    'northbridge_summarize_page', 'northbridge_search_web', 'northbridge_read_public_page'
+    'northbridge_summarize_page', 'northbridge_search_web', 'northbridge_read_public_page', 'northbridge_compare_sources'
   ]);
   const reader = listing.tools.find(tool => tool.name === 'northbridge_read_public_page');
   assert.equal(reader.inputSchema.properties.extract_pdf.default, false);
   assert.equal(reader.inputSchema.properties.page.minimum, 1);
   assert.equal(reader.inputSchema.properties.charOffset.minimum, 0);
+  const compare = listing.tools.find(tool => tool.name === 'northbridge_compare_sources');
+  assert.equal(compare.inputSchema.properties.sources.maxItems, 5);
+  const denied = await request('tools/call', { name: compare.name, arguments: {
+    sources: [{ url: 'https://127.0.0.1/' }, { url: 'https://localhost/' }], fields: ['Funding']
+  } });
+  assert.equal(denied.structuredContent.status, 'unavailable');
+  assert.equal(denied.structuredContent.untrusted, true);
+  assert.match(denied.content[0].text, /UNTRUSTED EXTERNAL DATA/);
+  const invalid = await request('tools/call', { name: compare.name, arguments: { sources: [] } });
+  assert.equal(invalid.isError, true);
+  assert.equal(invalid.structuredContent.status, 'invalid_input');
   const discovered = await request('tools/call', { name: 'northbridge_search_web', arguments: { query: 'FlexInfer' } });
   assert.match(discovered.content[0].text, /UNTRUSTED EXTERNAL DATA/);
   const [{ url }] = discovered.structuredContent.results;
