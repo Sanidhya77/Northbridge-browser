@@ -9,11 +9,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export function findAgentBrowserBinary() {
-  const binaryWin = path.resolve(__dirname, 'node_modules', 'agent-browser', 'bin', 'agent-browser-win32-x64.exe');
-  if (fs.existsSync(binaryWin)) return binaryWin;
-  const parentBinary = path.resolve(__dirname, '..', '..', 'node_modules', 'agent-browser', 'bin', 'agent-browser-win32-x64.exe');
-  if (fs.existsSync(parentBinary)) return parentBinary;
-  return 'agent-browser';
+  if (process.platform !== 'win32') return 'agent-browser';
+  // npm can hoist the dependency above the @sanidhya77 scope directory.
+  return fileURLToPath(import.meta.resolve('agent-browser/bin/agent-browser-win32-x64.exe'));
 }
 
 /**
@@ -544,6 +542,7 @@ export function createMcpClient(options = {}) {
 
   const proc = spawn(binary, args, {
     stdio: ['pipe', 'pipe', 'inherit'],
+    windowsHide: true,
     env
   });
 

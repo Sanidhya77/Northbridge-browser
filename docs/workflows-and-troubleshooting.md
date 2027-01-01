@@ -18,11 +18,12 @@ Prompt:
 
 ## 2. Opt-In Dedicated Chrome Control (`northbridge-control`)
 
-Available from the GitHub source today (`bin/northbridge-control-mcp.mjs` and CLI `bin/northbridge-control.mjs`).
+Available in npm versions 1.1.0 and later and in the GitHub source. See [client setup](client-setup.md) for both configurations.
 
 1. **Launch a visible dedicated research profile** (`%LOCALAPPDATA%\Northbridge\ResearchProfile` by default; shared default Chrome `User Data` profiles are rejected):
    - Via MCP: call `northbridge_control_start` (with optional `initialUrl` or `cdp` port).
-   - Via CLI:
+   - After npm installation, run `.\node_modules\.bin\northbridge-control.cmd --url https://arxiv.org/`.
+   - From a GitHub clone, run the CLI directly.
      ```powershell
      node bin/northbridge-control.mjs --url https://arxiv.org/
      ```

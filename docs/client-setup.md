@@ -6,18 +6,18 @@ Northbridge Browser runs local MCP servers over stdio JSON-RPC on Windows (`Node
 
 | Server | Entry point | In npm `@sanidhya77/northbridge-browser@1.1.0`? | In GitHub source? |
 | --- | --- | --- | --- |
-| `northbridge-summarize` | `bin/northbridge-summarize-mcp.mjs` | Yes | Yes (plus Windows MCP startup/cleanup fixes) |
-| `northbridge-control` | `bin/northbridge-control-mcp.mjs` | No (next release) | **Yes — use GitHub source today** |
+| `northbridge-summarize` | `bin/northbridge-summarize-mcp.mjs` | Yes | Yes |
+| `northbridge-control` | `bin/northbridge-control-mcp.mjs` | Yes | Yes |
 | `northbridge-scopus` *(optional pilot)* | `bin/northbridge-scopus-mcp.mjs` | No | Yes |
 | `northbridge-browser` *(mock demo)* | `bin/northbridge-browser.js` | No | Yes |
 
-For Chrome installation when using browser-assisted tools from a clone:
+For browser-assisted summaries, run this in the clone or the project where you installed Northbridge with npm.
 
 ```powershell
 .\node_modules\.bin\agent-browser.cmd install
 ```
 
-Direct HTTPS page reads (`northbridge_read_public_page` without `rendered_fallback`) and DOCX extraction do not launch Chrome.
+Direct HTTPS page reads (`northbridge_read_public_page` without `rendered_fallback`) and DOCX extraction do not launch Chrome. Interactive control requires Google Chrome installed on Windows. If Chrome is in a custom location, set `CHROME_PATH` to its executable. Omit the control server from the examples below if you only need research.
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "name": "@sanidhya77/northbridge-browser",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Local MCP tools for public web research, DOCX extraction, and opt-in Chrome control",
   "repository": {
     "type": "git",
@@ -34,6 +34,7 @@
     "start": "node server.mjs",
     "start:scopus": "node scopus-fixture.mjs",
     "test": "node --test test-web-search.mjs test-public-page.mjs",
+    "test:package": "node --test test-package.mjs",
     "test:mcp": "node test-mcp-acceptance.mjs",
     "test:cli": "powershell -ExecutionPolicy Bypass -File test-cli-acceptance.ps1",
     "test:lookup": "node test-mcp-lookup.mjs",

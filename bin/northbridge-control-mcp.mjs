@@ -13,6 +13,7 @@
  */
 
 import readline from 'node:readline';
+import manifest from '../package.json' with { type: 'json' };
 import path from 'node:path';
 import { createControlManager } from '../chrome-control.mjs';
 
@@ -176,7 +177,7 @@ rl.on('line', async (line) => {
       result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'northbridge-chrome-control', version: '1.0.0' }
+        serverInfo: { name: 'northbridge-chrome-control', version: manifest.version }
       }
     });
     return;

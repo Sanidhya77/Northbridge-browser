@@ -1,16 +1,39 @@
 # Northbridge Browser
 
-Northbridge is a local Windows Model Context Protocol (MCP) server for web research (`Node.js >= 24.0.0`). It helps AI agents discover public pages, extract readable text and Word attachments, and assist inside a visible, user-controlled Chrome research profile using accessibility snapshots rather than screenshots by default the updates will come soon.
+Northbridge gives AI assistants two local Model Context Protocol (MCP) servers for Windows. Read public pages and Word attachments, or grant an assistant access to a specific tab in a dedicated Chrome profile. Browser tools use accessibility snapshots by default.
 
-## What is in 1.1.0
+## Choose a server
 
 - **Public research** — read known HTTPS URLs and extract DOCX attachments with `northbridge-summarize-mcp`. Web search through Brave requires a Brave Search API key.
 - **Opt-in Chrome control** — use `northbridge-control-mcp` or the `northbridge-control` launcher to work in a dedicated research profile with tab approval, pause and revoke controls.
-- **Windows MCP fixes** — report child-process startup and exit errors promptly and check domain approval before launching the browser engine.
 
 ## Quickest Setup
 
-### Option A — From GitHub
+### Install from npm
+
+Use Node.js 24 or newer. Run this in the workspace where you want to use Northbridge.
+
+```powershell
+npm.cmd install @sanidhya77/northbridge-browser
+```
+
+For VS Code, add the research server to `.vscode/mcp.json`. Direct HTTPS reads and DOCX extraction need neither Chrome nor a search key.
+
+```json
+{
+  "servers": {
+    "northbridge-summarize": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/node_modules/@sanidhya77/northbridge-browser/bin/northbridge-summarize-mcp.mjs"]
+    }
+  }
+}
+```
+
+Try “Use `northbridge_read_public_page` to read https://example.com/ and return the title and final URL.” See [client setup](docs/client-setup.md) to add Chrome control, configure Codex, Cursor or Antigravity, or enable Brave Search.
+
+### Run from GitHub
 
 ```powershell
 git clone https://github.com/Sanidhya77/Northbridge-browser.git
@@ -19,33 +42,7 @@ npm.cmd ci
 .\node_modules\.bin\agent-browser.cmd install
 ```
 
-### Option B — From npm
-
-```powershell
-npm.cmd install @sanidhya77/northbridge-browser@1.1.0
-```
-
-Add the stdio server(s) to your MCP client using `"command": "node"` (example for VS Code `.vscode/mcp.json` from a clone):
-
-```json
-{
-  "servers": {
-    "northbridge-summarize": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["${workspaceFolder}/bin/northbridge-summarize-mcp.mjs"],
-      "env": { "NORTHBRIDGE_APPROVED_DOMAINS": "" }
-    },
-    "northbridge-control": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["${workspaceFolder}/bin/northbridge-control-mcp.mjs"]
-    }
-  }
-}
-```
-
-See [docs/client-setup.md](docs/client-setup.md) for Codex CLI, Google Antigravity, Cursor, npm path examples, and optional Brave Search key setup.
+Use the [GitHub clone configuration](docs/client-setup.md#vs-code-with-github-copilot) for this installation.
 
 ---
 
@@ -70,7 +67,7 @@ No Brave key or Chrome window is needed to read known public URLs:
 
 `northbridge-control` launches a visible Chrome window isolated to `%LOCALAPPDATA%\Northbridge\ResearchProfile` (shared default Chrome `User Data` profiles are rejected) alongside the loopback **Chrome Opt-In Control Console** (`http://127.0.0.1:<port>/control`):
 
-1. **Start**: Call `northbridge_control_start` in MCP (or run `node bin/northbridge-control.mjs --url https://arxiv.org/`).
+1. **Start** by calling `northbridge_control_start` in MCP or running `.\node_modules\.bin\northbridge-control.cmd --url https://arxiv.org/` after npm installation.
 2. **Approve**: Select a research tab in the Control Console and click **Select & Grant Control**. Agent self-approval (`approved: true` alone) is rejected.
 3. **Pause & Handback**: Click **Pause Control** in the Console (or type `pause` in CLI), then **Resume Control** when ready. Sign-in screens, password inputs, and CAPTCHAs automatically pause (`paused_for_user`) so you complete them manually; Google automation blocks log diagnostics and return keyless fallbacks.
 4. **Revoke**: Click **Revoke Control** (or type `revoke` in CLI) to end control immediately.
@@ -85,9 +82,10 @@ No Brave key or Chrome window is needed to read known public URLs:
 - [Pilot handoff](https://github.com/Sanidhya77/Northbridge-browser/blob/main/HANDOFF.md) and [benchmark notes](https://github.com/Sanidhya77/Northbridge-browser/blob/main/BENCHMARK.md)
 - [MIT license](LICENSE)
 
-Verify locally via PowerShell:
+From a GitHub clone, run these checks in PowerShell. The package test installs a temporary copy of the npm tarball and checks the browser dependency and MCP servers without a global Agent Browser installation.
 
 ```powershell
 npm.cmd test
+npm.cmd run test:package
 npm.cmd run test:control
 ```

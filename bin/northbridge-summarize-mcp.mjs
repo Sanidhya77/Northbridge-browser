@@ -14,6 +14,7 @@
 
 import path from 'node:path';
 import readline from 'node:readline';
+import manifest from '../package.json' with { type: 'json' };
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { searchWeb, searchWebWithContext } from '../web-search.mjs';
@@ -418,7 +419,7 @@ rl.on('line', async (line) => {
       result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'northbridge-page-summary', version: '1.0.0' }
+        serverInfo: { name: 'northbridge-page-summary', version: manifest.version }
       }
     });
     return;

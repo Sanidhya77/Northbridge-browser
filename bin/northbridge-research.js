@@ -22,8 +22,7 @@
  */
 
 const { spawn } = require('node:child_process');
-const path = require('node:path');
-const fs = require('node:fs');
+const { version } = require('../package.json');
 const net = require('node:net');
 const dns = require('node:dns').promises;
 const readline = require('node:readline');
@@ -32,28 +31,6 @@ const crypto = require('node:crypto');
 // Generate unique unguessable session namespace for this research server instance
 const instanceSecret = crypto.randomBytes(8).toString('hex');
 const sessionPrefix = `nbr_${instanceSecret}_`;
-
-function findAgentBrowserTarget() {
-  if (process.platform === 'win32') {
-    const localExe = path.resolve(__dirname, '..', 'node_modules', 'agent-browser', 'bin', 'agent-browser-win32-x64.exe');
-    if (fs.existsSync(localExe)) {
-      return { command: localExe, prefixArgs: [], windowsHide: true };
-    }
-    const parentExe = path.resolve(__dirname, '..', '..', 'node_modules', 'agent-browser', 'bin', 'agent-browser-win32-x64.exe');
-    if (fs.existsSync(parentExe)) {
-      return { command: parentExe, prefixArgs: [], windowsHide: true };
-    }
-  }
-  const localJs = path.resolve(__dirname, '..', 'node_modules', 'agent-browser', 'bin', 'agent-browser.js');
-  if (fs.existsSync(localJs)) {
-    return { command: process.execPath, prefixArgs: [localJs], windowsHide: true };
-  }
-  const parentJs = path.resolve(__dirname, '..', '..', 'agent-browser', 'bin', 'agent-browser.js');
-  if (fs.existsSync(parentJs)) {
-    return { command: process.execPath, prefixArgs: [parentJs], windowsHide: true };
-  }
-  return { command: 'agent-browser', prefixArgs: [], windowsHide: true, shell: process.platform === 'win32' };
-}
 
 function isPrivateIp(rawIp) {
   let ip = rawIp;
@@ -267,8 +244,7 @@ const ALLOWED_TOOLS = new Set([
 ]);
 
 class McpChildBridge {
-  constructor(target) {
-    this.target = target;
+  constructor() {
     this.proc = null;
     this.msgId = 0;
     this.pending = new Map();
@@ -289,11 +265,13 @@ class McpChildBridge {
       // Clear parent environment allowed domains so we pass session-specific allowedDomains array
       delete cleanEnv.AGENT_BROWSER_ALLOWED_DOMAINS;
 
-      this.proc = spawn(this.target.command, [...this.target.prefixArgs, 'mcp', '--tools', 'core'], {
+      const [command, ...prefix] = process.platform === 'win32'
+        ? [require.resolve('agent-browser/bin/agent-browser-win32-x64.exe')]
+        : [process.execPath, require.resolve('agent-browser/bin/agent-browser.js')];
+      this.proc = spawn(command, [...prefix, 'mcp', '--tools', 'core'], {
         stdio: ['pipe', 'pipe', 'inherit'],
         env: cleanEnv,
-        windowsHide: this.target.windowsHide !== false,
-        shell: Boolean(this.target.shell)
+        windowsHide: true
       });
 
       this.proc.on('error', (err) => {
@@ -336,7 +314,7 @@ class McpChildBridge {
         method: 'initialize',
         params: initParams || {
           protocolVersion: '2024-11-05',
-          clientInfo: { name: 'northbridge-browser-research', version: '1.0.0' },
+          clientInfo: { name: 'northbridge-browser-research', version },
           capabilities: {}
         }
       });
@@ -383,8 +361,7 @@ class McpChildBridge {
 }
 
 async function handleMcpServer() {
-  const agentBrowserTarget = findAgentBrowserTarget();
-  const bridge = new McpChildBridge(agentBrowserTarget);
+  const bridge = new McpChildBridge();
   let savedInitParams = null;
 
   const rl = readline.createInterface({
@@ -431,7 +408,7 @@ async function handleMcpServer() {
         result: {
           protocolVersion: params?.protocolVersion || '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'northbridge-browser-research', version: '1.0.0' }
+          serverInfo: { name: 'northbridge-browser-research', version }
         }
       }) + '\n');
       return;
