@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
@@ -40,6 +41,9 @@ test('pins the socket lookup, revalidates redirects and extracts a focused excer
   assert.equal(result.status, 'readable');
   assert.equal(result.title, 'Paper & Methods');
   assert.equal(result.excerpt, 'Abstract. Actual findings — verified text.');
+  assert.equal(result.citation.heading, 'Abstract.');
+  assert.equal(result.citation.url, result.finalUrl);
+  assert.equal(result.citation.source, 'html');
   assert.equal(result.sectionFound, true);
   assert.equal(result.screenshots, 0);
 });
@@ -695,6 +699,7 @@ test('readPublicPage extracts text, headings, and tables from valid DOCX when ex
 
   assert.equal(result.status, 'readable');
   assert.equal(result.format, 'docx');
+  assert.equal(result.citation.source, 'docx');
   assert.equal(result.title, 'Research Proposal');
   assert.match(result.excerpt, /### Research Proposal/);
   assert.match(result.excerpt, /Applicant: Alice/);
@@ -777,4 +782,98 @@ test('readPublicPage DOCX extraction blocks non-public redirect destinations bef
   });
   assert.equal(blockedRedirect.status, 'policy_blocked');
   assert.deepEqual(visited, [['source.org', publicAddress]]);
+});
+
+const handbook = readFileSync(new URL('./fixtures/handbook.pdf', import.meta.url));
+
+function readFixture(body, args = {}, type = 'application/pdf', redirects = []) {
+  return readPublicPage({ url: 'https://source.org/handbook.pdf', ...args }, {
+    resolve4: async () => [publicAddress],
+    request: mockRequest([...redirects, { headers: { 'content-type': type }, body }])
+  });
+}
+
+test('PDF text is opt-in, cited by physical page and confined to the chosen page', async () => {
+  assert.equal((await readFixture(handbook)).status, 'unsupported_content');
+  const first = await readFixture(handbook, { extract_pdf: true });
+  assert.equal(first.page, 1);
+  assert.equal(first.nextPage, 2);
+  assert.equal(first.title, 'Research handbook');
+  assert.doesNotMatch(first.excerpt, /21 May/);
+  const second = await readFixture(handbook, { extract_pdf: true, page: first.nextPage }, 'application/octet-stream', [
+    { status: 302, headers: { location: 'https://school.edu/dates.pdf?token=private#wrong' } }
+  ]);
+  assert.equal(second.status, 'readable');
+  assert.equal(second.pageCount, 3);
+  assert.equal(second.page, 2);
+  assert.equal(second.nextPage, 3);
+  assert.equal(second.citation.url, 'https://school.edu/dates.pdf?token=REDACTED#page=2');
+  assert.equal(second.citation.page, 2);
+  assert.ok(Number.isFinite(Date.parse(second.citation.retrievedAt)));
+  assert.equal(second.citation.end, second.excerpt.length);
+  assert.match(second.excerpt, /Applications\s+Submit by 21 May 2027\.[\s\S]*Funding\s+Apply by 8 June 2027\./);
+  assert.doesNotMatch(JSON.stringify(second), /private|#wrong/);
+  const match = await readFixture(handbook, { extract_pdf: true, page: 2, section: 'funding' });
+  assert.match(match.excerpt, /^Funding/);
+  assert.doesNotMatch(match.excerpt, /21 May/);
+  assert.equal(match.sectionFound, true);
+});
+
+test('scans, encrypted files, missing sections and invalid PDFs have no fabricated evidence', async () => {
+  const locked = readFileSync(new URL('./fixtures/locked.pdf', import.meta.url));
+  for (const [bytes, args, status] of [
+    [handbook, { page: 3 }, 'no_text'],
+    [handbook, { page: 4 }, 'page_out_of_range'],
+    [handbook, { section: 'Does not exist' }, 'section_not_found'],
+    [locked, {}, 'encrypted_pdf'],
+    ['%PDF-1.7\ncorrupt', {}, 'invalid_pdf'],
+    ['not a PDF', {}, 'invalid_pdf'],
+    [Buffer.alloc(8 * 1024 * 1024 + 1), {}, 'too_large']
+  ]) {
+    const output = await readFixture(bytes, { extract_pdf: true, ...args });
+    assert.equal(output.status, status);
+    assert.equal(output.excerpt, undefined);
+    assert.equal(output.citation, undefined);
+  }
+});
+
+test('PDF requests preserve public network policy and reject invalid inputs before DNS', async () => {
+  for (const args of [{ page: 1 }, { extract_pdf: 'true' }, { extract_pdf: true, page: 0 }, { charOffset: -1 }]) {
+    const out = await readFixture(handbook, args);
+    assert.equal(out.status, 'invalid_input');
+    assert.equal(out.requests, 0);
+  }
+  const blocked = await readFixture(handbook, { extract_pdf: true }, 'application/pdf', [
+    { status: 302, headers: { location: 'https://127.0.0.1/private.pdf' } }
+  ]);
+  assert.equal(blocked.status, 'policy_blocked');
+  assert.equal(blocked.requests, 1);
+  const denied = await readFixture('Access denied', { extract_pdf: true, page: 1 }, 'text/html');
+  assert.equal(denied.status, 'unsupported_content');
+  assert.equal(denied.citation, undefined);
+});
+
+test('continuation offsets reassemble Unicode excerpts across HTML, plain text and DOCX', async () => {
+  const content = 'a'.repeat(199) + '🔎' + 'b'.repeat(199) + 'last';
+  for (const [type, body, args] of [
+    ['text/html', '<main><p>' + content + '</p></main>', {}],
+    ['text/plain', content, {}],
+    ['application/zip', createMockDocxBuffer('<w:document><w:body><w:p><w:t>' + content + '</w:t></w:p></w:body></w:document>'), { extract_docx: true }]
+  ]) {
+    let charOffset = 0;
+    let combined = '';
+    do {
+      const page = await readFixture(body, { ...args, charOffset, maxChars: 200 }, type);
+      assert.equal(page.citation.start, charOffset);
+      assert.ok(page.excerpt.isWellFormed());
+      assert.ok(page.excerpt.length <= 200);
+      combined += page.excerpt;
+      charOffset = page.nextOffset;
+    } while (charOffset !== undefined);
+    assert.equal(combined, content);
+    assert.equal((await readFixture(body, { ...args, charOffset: 900 }, type)).status, 'offset_out_of_range');
+  }
+  const missing = await readFixture('<p>Unrelated</p>', { section: 'Deadlines' }, 'text/html');
+  assert.equal(missing.sectionFound, false);
+  assert.equal(missing.citation, undefined);
 });

@@ -1,7 +1,7 @@
 {
   "name": "@sanidhya77/northbridge-browser",
-  "version": "1.1.1",
-  "description": "Local MCP tools for public web research, DOCX extraction, and opt-in Chrome control",
+  "version": "1.2.0-rc.0",
+  "description": "Local MCP tools for web research, source citations, PDF and DOCX extraction, and opt-in Chrome control",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Sanidhya77/Northbridge-browser.git"
@@ -23,6 +23,7 @@
     "chrome-control.mjs",
     "page-summary.mjs",
     "public-page.mjs",
+    "pdf-reader.mjs",
     "web-search.mjs",
     "scopus-workflow.mjs",
     "README.md",
@@ -46,6 +47,7 @@
     "test:public-page": "node --test test-public-page.mjs"
   },
   "dependencies": {
-    "agent-browser": "0.41.2"
+    "agent-browser": "0.41.2",
+    "pdfjs-dist": "6.5.438"
   }
 }

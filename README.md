@@ -1,6 +1,6 @@
 # Northbridge Browser
 
-Northbridge gives AI assistants two local Model Context Protocol (MCP) servers for Windows. Read public pages and Word attachments, or grant an assistant access to a specific tab in a dedicated Chrome profile. Browser tools use accessibility snapshots by default.
+Northbridge gives AI assistants two local Model Context Protocol (MCP) servers for Windows. Read public pages, Word documents and PDF pages with source citations, or grant an assistant access to a specific tab in a dedicated Chrome profile. Browser tools use accessibility snapshots by default.
 
 ## Choose a server
 
@@ -8,6 +8,8 @@ Northbridge gives AI assistants two local Model Context Protocol (MCP) servers f
 - **Opt-in Chrome control** — use `northbridge-control-mcp` or the `northbridge-control` launcher to work in a dedicated research profile with tab approval, pause and revoke controls.
 
 ## Quickest Setup
+
+The PDF and citation features below are in the 1.2 preview. Use this branch or its packed tarball to try them. The 1.1.x releases support HTML, text and DOCX.
 
 ### Install from npm
 
@@ -36,7 +38,7 @@ Try “Use `northbridge_read_public_page` to read https://example.com/ and retur
 ### Run from GitHub
 
 ```powershell
-git clone https://github.com/Sanidhya77/Northbridge-browser.git
+git clone --branch feat/pdf-citations https://github.com/Sanidhya77/Northbridge-browser.git
 Set-Location Northbridge-browser
 npm.cmd ci
 .\node_modules\.bin\agent-browser.cmd install
@@ -45,6 +47,16 @@ npm.cmd ci
 Use the [GitHub clone configuration](docs/client-setup.md#vs-code-with-github-copilot) for this installation.
 
 ---
+
+## Read and cite one PDF page
+
+Ask your assistant to use `northbridge_read_public_page` with the following arguments.
+
+```json
+{"url":"https://arxiv.org/pdf/2206.01062","extract_pdf":true,"page":1,"maxChars":600}
+```
+
+Use `excerpt` for the extracted text and `citation.url` to open the [source page](https://arxiv.org/pdf/2206.01062#page=1). To continue on that page, send `nextOffset` as `charOffset`. For the next page, send `nextPage` as `page` and reset `charOffset` to zero. An image-only page returns `no_text`. See [reader limits and citation details](docs/workflows-and-troubleshooting.md#citations-and-continuation).
 
 ## Example Workflow (Two-Call Public Attachment to DOCX)
 

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { sanitizeUrl } from './page-summary.mjs';
 import { createMcpClient } from './scopus-workflow.mjs';
+import { readPdfPage } from './pdf-reader.mjs';
 
 const nonPublic = new BlockList();
 for (const [network, prefix] of [
@@ -16,6 +17,7 @@ for (const [network, prefix] of [
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_DOCX_BYTES = 4 * 1024 * 1024;
+const MAX_PDF_BYTES = 8 * 1024 * 1024;
 const MAX_DECOMPRESSED_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -301,6 +303,7 @@ export function extractDocxText(buffer, { maxChars = 2000, section = '', maxDeco
     status: 'readable',
     title: docTitle.slice(0, 220),
     text: fullText,
+    excerptText,
     excerpt: excerptText.slice(0, maxChars),
     ...(section ? { sectionFound } : {})
   };
@@ -319,7 +322,7 @@ function extractHtml(html, section) {
   const excerptText = heading
     ? plainText(heading[0] + cleaned.slice(heading.index + heading[0].length).split(/<h[1-6]\b/i, 1)[0])
     : text;
-  return { title, text, excerptText, sectionFound: Boolean(heading) };
+  return { title, text, excerptText, sectionFound: Boolean(heading), heading: heading && plainText(heading[2]).slice(0, 220) };
 }
 
 export function isHostAllowed(host, allowedDomainsStr) {
@@ -444,6 +447,7 @@ async function runRenderedFallback({
   targetUrl,
   section,
   maxChars,
+  charOffset,
   allowedDomains,
   browserRunner,
   createMcpClientImpl = createMcpClient,
@@ -546,7 +550,7 @@ async function runRenderedFallback({
       ''
     ).trim();
     const pageTitle = docTitle || snapTitle || directResult?.title || '';
-    const cleanExcerpt = (excerpt || '').trim().slice(0, maxChars);
+    const cleanExcerpt = (excerpt || '').trim();
 
     let attachments;
     if (attachment !== undefined) {
@@ -598,7 +602,7 @@ async function runRenderedFallback({
       directStatus,
       finalUrl: sanitizeUrl(finalUrl),
       title: pageTitle.slice(0, 220),
-      excerpt: cleanExcerpt,
+      ...excerptWindow(cleanExcerpt, charOffset, maxChars),
       ...(section?.trim() ? { sectionFound } : {}),
       ...(attachments !== undefined ? { attachments } : {})
     };
@@ -621,7 +625,7 @@ async function runRenderedFallback({
   }
 }
 
-function readResponse(url, address, signal, request = get, { extractDocx = false } = {}) {
+function readResponse(url, address, signal, request = get, { extractDocx = false, extractPdf = false } = {}) {
   return new Promise((resolve, reject) => {
     // Keep the hostname for TLS certificate verification and pin the socket to the validated address.
     const isDocxAllowed = Boolean(extractDocx);
@@ -635,9 +639,9 @@ function readResponse(url, address, signal, request = get, { extractDocx = false
       },
       headers: {
         'User-Agent': 'NorthbridgeBrowser/1.0',
-        Accept: isDocxAllowed
-          ? 'text/html, application/xhtml+xml, text/plain, application/vnd.openxmlformats-officedocument.wordprocessingml.document, */*'
-          : 'text/html, application/xhtml+xml, text/plain',
+        Accept: 'text/html, application/xhtml+xml, text/plain' +
+          (extractPdf ? ', application/pdf' : '') +
+          (isDocxAllowed ? ', application/vnd.openxmlformats-officedocument.wordprocessingml.document, */*' : ''),
         'Accept-Encoding': 'identity'
       }
     }, async response => {
@@ -649,8 +653,11 @@ function readResponse(url, address, signal, request = get, { extractDocx = false
         challenge: response.headers['cf-mitigated'] === 'challenge'
       };
       const isTextType = TEXT_TYPES.has(type);
-      const isDocxType = isDocxAllowed && (DOCX_TYPES.has(type) || (typeof url === 'object' && url?.pathname?.toLowerCase().endsWith('.docx')));
-      if (page.challenge || status < 200 || status >= 300 || (!isTextType && !isDocxType)) {
+      const binary = type === 'application/octet-stream' || !type;
+      const isPdfType = extractPdf && (type === 'application/pdf' || (binary && /\.pdf$/i.test(url.pathname)));
+      const isDocxType = isDocxAllowed && !isPdfType && !isTextType &&
+        (DOCX_TYPES.has(type) || (binary && /\.docx$/i.test(url.pathname)));
+      if (page.challenge || status < 200 || status >= 300 || (!isTextType && !isDocxType && !isPdfType)) {
         response.destroy();
         resolve(page);
         return;
@@ -662,7 +669,7 @@ function readResponse(url, address, signal, request = get, { extractDocx = false
       }
       const chunks = [];
       let size = 0;
-      const maxLimit = isDocxType ? MAX_DOCX_BYTES : MAX_BYTES;
+      const maxLimit = isPdfType ? MAX_PDF_BYTES : isDocxType ? MAX_DOCX_BYTES : MAX_BYTES;
       try {
         for await (const chunk of response) {
           size += chunk.length;
@@ -672,8 +679,8 @@ function readResponse(url, address, signal, request = get, { extractDocx = false
           }
           chunks.push(chunk);
         }
-        if (isDocxType) {
-          resolve({ ...page, buffer: Buffer.concat(chunks), isDocx: true });
+        if (isDocxType || isPdfType) {
+          resolve({ ...page, buffer: Buffer.concat(chunks), isDocx: isDocxType, isPdf: isPdfType });
         } else {
           resolve({ ...page, body: Buffer.concat(chunks).toString('utf8') });
         }
@@ -685,6 +692,15 @@ function readResponse(url, address, signal, request = get, { extractDocx = false
   });
 }
 
+function excerptWindow(text, charOffset, maxChars) {
+  if (!text) return { status: 'no_text' };
+  if (charOffset >= text.length || /[\uDC00-\uDFFF]/.test(text[charOffset])) return { status: 'offset_out_of_range' };
+  let end = Math.min(text.length, charOffset + maxChars);
+  // Never split a surrogate pair across two continuation calls.
+  if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+  return { excerpt: text.slice(charOffset, end), ...(end < text.length ? { nextOffset: end } : {}) };
+}
+
 export async function readPublicPage({
   url,
   section,
@@ -694,7 +710,10 @@ export async function readPublicPage({
   attachment,
   attachment_name,
   extract_docx = false,
-  extractDocx = false
+  extractDocx = false,
+  extract_pdf = false,
+  page: pageNumber,
+  charOffset = 0
 } = {}, {
   resolve4,
   lookup: customLookup,
@@ -718,10 +737,28 @@ export async function readPublicPage({
   const lookup = resolve4 ?? customLookup ?? defaultLookup;
   let target = typeof url === 'string' && url.length <= 4096 && URL.canParse(url) ? new URL(url) : null;
   let requests = 0;
-  const result = (status, details = {}) => ({
-    status, finalUrl: target ? sanitizeUrl(target.href.split('#', 1)[0]) : null,
-    requests, elapsedMs: Date.now() - start, screenshots: 0, ...details
-  });
+  const result = (status, details = {}) => {
+    const output = {
+      status, finalUrl: target ? sanitizeUrl(target.href.split('#', 1)[0]) : null,
+      requests, elapsedMs: Date.now() - start, screenshots: 0, ...details
+    };
+    if (output.status === 'readable' && output.excerpt && output.sectionFound !== false) {
+      output.citation = {
+        url: output.finalUrl + (output.page ? '#page=' + output.page : ''),
+        retrievedAt: new Date().toISOString(),
+        source: output.format || (output.fallbackRan ? 'rendered' : 'html'),
+        ...(output.heading ? { heading: output.heading } : {}),
+        ...(output.page ? { page: output.page } : {}),
+        start: charOffset, end: charOffset + output.excerpt.length
+      };
+    }
+    return output;
+  };
+
+  if (typeof extract_pdf !== 'boolean' || !Number.isSafeInteger(charOffset) || charOffset < 0 ||
+      (pageNumber !== undefined && (!extract_pdf || !Number.isSafeInteger(pageNumber) || pageNumber < 1))) {
+    return result('invalid_input', { reason: 'Use a non-negative charOffset and a positive page with extract_pdf enabled.' });
+  }
 
   if (!target || (section !== undefined && (typeof section !== 'string' || section.length > 120)) ||
     !Number.isInteger(maxChars) || maxChars < 200 || maxChars > 5000) {
@@ -759,7 +796,7 @@ export async function readPublicPage({
       }
       signal.throwIfAborted();
       requests++;
-      const page = await readResponse(target, addresses[0], signal, request, { extractDocx: isDocxAllowed });
+      const page = await readResponse(target, addresses[0], signal, request, { extractDocx: isDocxAllowed, extractPdf: extract_pdf });
       const http = { httpStatus: page.status };
       if (page.challenge || ACCESS_CODES.has(page.status)) return result('blocked', http);
       if (REDIRECTS.has(page.status) && page.location) {
@@ -772,6 +809,22 @@ export async function readPublicPage({
       if (page.status < 200 || page.status >= 300) return result('http_error', http);
       if (page.tooLarge) return result('too_large', http);
 
+      if (page.isPdf) {
+        const number = pageNumber ?? 1;
+        const { status, text, ...info } = await readPdfPage(page.buffer, number, signal);
+        const meta = { ...http, format: 'pdf', page: number, ...info };
+        if (number < info.pageCount) meta.nextPage = number + 1;
+        if (status !== 'readable') return result(status, meta);
+        const term = section?.trim();
+        const pos = term ? text.search(new RegExp(RegExp.escape(term), 'iu')) : 0;
+        if (pos < 0) return result('section_not_found', { ...meta, sectionFound: false });
+        return result('readable', {
+          ...meta, ...(term ? { sectionFound: true } : {}),
+          ...excerptWindow(text.slice(pos), charOffset, maxChars)
+        });
+      }
+      if (pageNumber !== undefined) return result('unsupported_content', { ...http, reason: 'A PDF page was requested.' });
+
       if (page.isDocx) {
         const docxRes = extractDocxText(page.buffer, { maxChars, section, maxDecompressedSize: MAX_DECOMPRESSED_BYTES });
         if (!docxRes.ok) {
@@ -781,7 +834,7 @@ export async function readPublicPage({
           ...http,
           title: docxRes.title,
           format: 'docx',
-          excerpt: docxRes.excerpt,
+          ...excerptWindow(docxRes.excerptText, charOffset, maxChars),
           ...(section?.trim() ? { sectionFound: docxRes.sectionFound } : {})
         });
       }
@@ -796,6 +849,7 @@ export async function readPublicPage({
             targetUrl: target,
             section: section?.trim(),
             maxChars,
+            charOffset,
             allowedDomains,
             browserRunner,
             createMcpClientImpl,
@@ -813,7 +867,7 @@ export async function readPublicPage({
         return result(directStatus, http);
       }
 
-      const { title, text, excerptText = text, sectionFound = false } = page.type === 'text/plain'
+      const { title, text, excerptText = text, sectionFound = false, heading } = page.type === 'text/plain'
         ? { title: '', text: page.body.replace(/\s+/g, ' ').trim() }
         : extractHtml(page.body, section?.trim());
 
@@ -827,6 +881,7 @@ export async function readPublicPage({
             targetUrl: target,
             section: section?.trim(),
             maxChars,
+            charOffset,
             allowedDomains,
             browserRunner,
             createMcpClientImpl,
@@ -847,7 +902,9 @@ export async function readPublicPage({
       const attachments = attachmentQuery !== undefined ? extractHtmlLinks(page.body, target, attachmentQuery) : undefined;
 
       return result('readable', {
-        ...http, title: title.slice(0, 220), excerpt: excerptText.slice(0, maxChars),
+        ...http, title: title.slice(0, 220), ...excerptWindow(excerptText, charOffset, maxChars),
+        ...(page.type === 'text/plain' ? { format: 'text' } : {}),
+        ...(heading ? { heading } : {}),
         ...(section?.trim() ? { sectionFound } : {}),
         ...(attachments !== undefined ? { attachments } : {})
       });

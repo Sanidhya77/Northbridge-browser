@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -60,6 +60,11 @@ test('installed npm tarball works without global agent-browser', { skip: process
   env.PATH = path.join(process.env.SystemRoot, 'System32');
   const options = { cwd, env, windowsHide: true };
   const entry = name => path.join(root, manifest.bin[name]);
+  const { readPdfPage } = await import(pathToFileURL(path.join(root, 'pdf-reader.mjs')));
+  const handbook = readFileSync(new URL('./fixtures/handbook.pdf', import.meta.url));
+  const pdf = await readPdfPage(handbook, 2, AbortSignal.timeout(12_000));
+  assert.equal(pdf.status, 'readable');
+  assert.match(pdf.text, /Submit by 21 May 2027/);
   const browser = await import(pathToFileURL(path.join(root, 'scopus-workflow.mjs')));
   const binary = browser.findAgentBrowserBinary();
   assert.ok(path.isAbsolute(binary), 'Use the installed dependency instead of PATH');

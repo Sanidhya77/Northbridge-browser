@@ -75,6 +75,10 @@ test('MCP exposes discovery and keeps public source approval separate', { timeou
   assert.deepEqual(listing.tools.map(tool => tool.name), [
     'northbridge_summarize_page', 'northbridge_search_web', 'northbridge_read_public_page'
   ]);
+  const reader = listing.tools.find(tool => tool.name === 'northbridge_read_public_page');
+  assert.equal(reader.inputSchema.properties.extract_pdf.default, false);
+  assert.equal(reader.inputSchema.properties.page.minimum, 1);
+  assert.equal(reader.inputSchema.properties.charOffset.minimum, 0);
   const discovered = await request('tools/call', { name: 'northbridge_search_web', arguments: { query: 'FlexInfer' } });
   assert.match(discovered.content[0].text, /UNTRUSTED EXTERNAL DATA/);
   const [{ url }] = discovered.structuredContent.results;
